@@ -47,17 +47,19 @@ function analyze(db,t){
  const sample=anchors.slice(0,-1).map((g,i)=>({...g,len:anchors[i+1].start-g.start}))
   .filter(g=>!g.skip&&g.start>=cutoff)
  const avg=key=>sample.length?sample.reduce((a,g)=>a+g[key],0)/sample.length:0
- const length=db.auto&&sample.length?Math.round(avg('len')):db.length
+ const automatic=Boolean(db.auto&&sample.length)
+ const length=automatic?Math.round(avg('len')):db.length
+ const duration=automatic?Math.round(avg('count')):db.duration
  const anchor=anchors.at(-1),last=anchor?{...anchor,len:t-anchor.start+1}:null, next=last?last.start+length:null
- return {cutoff,groups,sample,avg,length,last,next}
+ return {cutoff,groups,sample,avg,length,duration,automatic,last,next}
 }
 function forecast(n,a,db,t){
  if(!a.last||n<=a.groups.at(-1).last)return []
  // Keep the latest predicted period visible as today moves through it.
  const recent=a.next+Math.max(0,Math.floor((t-a.next)/a.length))*a.length
- if(n<t&&(n<recent-2||n>=recent+db.duration+2))return []
+ if(n<t&&(n<recent-2||n>=recent+a.duration+2))return []
  const delta=n-a.last.start,L=a.length,r=delta%L
- const duration=delta<L&&db.openStart===iso(a.last.start)?Math.round(a.avg("count"))||db.duration:db.duration
+ const duration=a.duration
  let tags=[]
  if((delta>=L||db.openStart===iso(a.last.start))&&r<Math.min(duration,L))tags.push('pred')
  else if(L-r<=2||(delta>=L||db.openStart===iso(a.last.start))&&r<duration+2)tags.push('maybe')

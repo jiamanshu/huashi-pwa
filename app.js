@@ -22,13 +22,9 @@ function endTracking(b,through=''){
  }
  delete b.openStart;delete b.previousType;delete b.through
 }
-function usualDays(b,now){
- const {groups,cutoff:analyzeCutoff}=analyze(b,now),past=groups.filter(g=>g.start<num(b.openStart)&&!g.skip&&g.start>=analyzeCutoff)
- return past.length?Math.round(past.reduce((sum,g)=>sum+g.count,0)/past.length):b.duration
-}
 function extendPeriod(b,now){
  if(!b.openStart)return false
- const start=num(b.openStart),limit=start+usualDays(b,now)-1
+ const start=num(b.openStart),limit=start+analyze(b,now).duration-1
  const stop=Math.min(now,limit)
  let changed=false
  for(const [k,r] of Object.entries(b.days)){
@@ -86,8 +82,8 @@ function calendar(){
  cells+=`<button data-day="${k}" aria-label="${k} ${list.map(x=>names[x]).join(' ')}" class="${pending?.key===k?'picked':''} ${list.join(' ')} ${n===t?'today':''}"><b>${n-start+1}</b>${r?'<i></i>':''}</button>`
  }
  let delta=a.next-t
- const usual=db.openStart?usualDays(db,t):db.duration
- const ongoing=db.openStart&&t-num(db.openStart)<usual?('经期第 '+(t-num(db.openStart)+1)+' 天 · '+(a.sample.length?'以往平均 ':'预计 ')+usual+' 天'):''
+ const usual=a.duration
+ const ongoing=db.openStart&&t-num(db.openStart)<usual?('经期第 '+(t-num(db.openStart)+1)+' 天 · '+(a.automatic?'以往平均 ':'预计 ')+usual+' 天'):''
  return `<div class="layout"><section class="hero"><div>${a.last?'当前周期 · 第 '+a.last.len+' 天':'从第一条记录开始'}</div><h1>${ongoing || (!a.last?'记录经期开始日':delta>0?'距预计经期 '+delta+' 天':delta===0?'预计今天来潮':'已过预计日 '+(-delta)+' 天')}</h1>
  <div>${ongoing?'自动记录至 ' +date(num(db.openStart)+usual-1)+'，可手动调整结束日':a.last?'预计开始于 '+date(a.next)+' · 周期 '+a.length+' 天':'轻点日期填写详情，双击选择开始日或结束日'}</div><button data-edit="${iso(t)}">＋ 记录今天</button></section>
  <section class="card"><div class="line"><h2>${month.slice(0,4)}年${+month.slice(5)}月</h2><button data-do="prev" aria-label="上个月">‹</button><button data-do="next" aria-label="下个月">›</button></div>
@@ -112,7 +108,7 @@ function historyView(){
 }
 function cycleChart(sample){
  if(!sample.length)return '记录两个相邻的经期开始日后，这里会显示周期长度。'
- const rows=[...sample].sort((a,b)=>a.start-b.start)
+ const rows=[...sample].sort((a,b)=>b.start-a.start)
  const lengths=rows.map(r=>r.len), low=Math.min(...lengths), high=Math.max(...lengths)
  const width=Math.max(268,rows.length*54)
  const points=rows.map((r,i)=>({
@@ -132,7 +128,7 @@ function stats(){
  return `<h1>最近 12 个月</h1><p>${iso(a.cutoff)} 至 ${iso(t)} · ${s.length} 个完整周期</p><section class="numbers">${['平均周期','平均经期记录','最短周期','最长周期'].map((x,i)=>`<div>${x}<h2>${s.length?[a.avg('len').toFixed(1),a.avg('count').toFixed(1),Math.min(...l),Math.max(...l)][i]+' 天':'—'}</h2></div>`).join('')}</section><h2>周期变化</h2><section class="cycles">${cycleChart(s)}</section>`
 }
 function settings(){
- return `<h1>周期设置</h1><form id="prefs"><section><label>手动周期（天）<input type="number" min="3" max="365" required value="${db.length}" name="lengthDays"></label><label>预计经期（天）<input name="duration" type="number" min="1" max="60" required value="${db.duration}"></label><label>自动调整周期<input type="checkbox" name="auto" ${db.auto?'checked':''}></label><p>当前按 ${a.length} 天预测。自动模式取最近 12 个月完整周期的平均值，四舍五入到整天。没有样本时使用手动值。关闭自动调整可指定周期。</p><button class="primary">保存设置</button></section></form>
+ return `<h1>周期设置</h1><form id="prefs"><section><label>手动周期（天）<input type="number" min="3" max="365" required value="${db.length}" name="lengthDays"></label><label>手动经期（天）<input name="duration" type="number" min="1" max="60" required value="${db.duration}"></label><label>自动调整周期和经期<input type="checkbox" name="auto" ${db.auto?'checked':''}></label><p>当前预测周期 ${a.length} 天，经期 ${a.duration} 天。${a.automatic?'根据近 12 个月的 '+a.sample.length+' 个有效完整周期分别取平均值，四舍五入到整天。':db.auto?'暂无有效完整周期，暂用手动设置。':'已使用手动设置。'}</p><button class="primary">保存设置</button></section></form>
  <h2>经期历史 PDF</h2><section><button data-do="readpdf">导入健康 PDF</button> <button data-do="writepdf">导出历史 PDF</button><input hidden type="file" id="source" accept=".pdf,application/pdf"></section><h2>本机数据</h2><section><p>记录仅保存在当前浏览器或主屏幕应用中，不会上传。清除网站数据或卸载可能导致丢失。备份为明文，请妥善保管。</p><button data-do="backup">导出备份</button> <button data-do="restore">恢复备份</button><input hidden type="file" id="file" accept=".json,application/json"><button class="danger" data-do="clear">清空记录</button></section>
 `
 }
