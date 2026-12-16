@@ -66,7 +66,7 @@ function render(){
  }
  a=analyze(db,t)
  $('nav').innerHTML=['日历','历史','统计','设置'].map((x,i)=>`<button data-page="${i}" class="${page===i?'on':''}"><svg viewBox="0 0 24 24"><path d="${icons[i]}"/></svg>${x}</button>`).join('')
- main.innerHTML=`<header><img src="180.png" alt="">花时 <small>${['经期日历','经期历史','年度统计','偏好设置'][page]}</small><button data-do="now">今天</button></header>${[calendar,historyView,stats,settings][page]()}<footer>经期、易孕期与排卵日均为估算，不能用于避孕或医疗诊断。</footer>`
+ main.innerHTML=`<header><img src="180.png" alt="">花时 <small>${['经期日历','经期历史','年度统计','偏好设置'][page]}</small><button data-do="now">今天</button></header>${[calendar,historyView,stats,settings][page]()}${page===2?'':'<footer>经期、易孕期与排卵日均为估算，不能用于避孕或医疗诊断。</footer>'}`
 }
 function periodLine(g){
  const spans=[]
@@ -108,11 +108,28 @@ function historyView(){
  }
  html+=`<button class="row" data-group="${g.start}"><strong>${g.extra||a.groups.some(x=>x.extra&&x.start===g.end+1)?'经期记录':g.open?'当前周期':'周期 '+g.len+' 天'}</strong>　${date(g.start)} – ${g.open?'今天':date(g.end)} ${periodLine(g)}<small>${g.extra?'同月间隔较短 · 未用于预测':g.open?'已过 '+g.len+' 天':g.skip?' · 已排除':''}${g.len>366?' · 仅展示前366天':''}</small><div class="bar">${bar}</div></button>`
  }
- return `<div class="line"><h1>经期历史</h1><button data-do="range">＋ 补记经期</button></div><p>玫红点表示经期，蓝色表示估算易孕期。轻点周期可修改日期或排除漏记的周期。</p>${html||'<section>还没有经期记录，补记一次即可开始预测。</section>'}<h2>每日记录</h2>${Object.keys(db.days).sort().reverse().map(k=>`<button class="row" data-edit="${k}">${k}　${types[db.days[k].type]}</button>`).join('')||'<p>暂无记录</p>'}`
+ return `<div class="line"><h1>经期历史</h1><button data-do="range">＋ 补记经期</button></div><p>玫红点表示经期，蓝色表示估算易孕期。轻点周期可修改日期或排除漏记的周期。</p>${html||'<section>还没有经期记录，补记一次即可开始预测。</section>'}`
+}
+function cycleChart(sample){
+ if(!sample.length)return '记录两个相邻的经期开始日后，这里会显示周期长度。'
+ const rows=[...sample].sort((a,b)=>a.start-b.start)
+ const lengths=rows.map(r=>r.len), low=Math.min(...lengths), high=Math.max(...lengths)
+ const width=Math.max(268,rows.length*54)
+ const points=rows.map((r,i)=>({
+  x:rows.length===1?width/2:30+i*(width-60)/(rows.length-1),
+  y:88+(high+low-2*r.len)*52/Math.max(6,high-low),
+  date:iso(r.start),len:r.len
+ }))
+ return `<svg role="img" aria-label="${points.map(p=>p.date+' 开始，周期 '+p.len+' 天').join('；')}" viewBox="0 0 ${width} 180" style="min-width:${width}px">
+ ${[36,88,140].map(y=>`<path d="M12 ${y}H${width-12}" stroke="#eddede" stroke-dasharray="3 5"/>`).join('')}
+ <polyline points="${points.map(p=>p.x+','+p.y).join(' ')}" stroke="#c35670" stroke-width="2.6"/>
+ ${points.map(p=>`<circle cx="${p.x}" cy="${p.y}" r="4.5" fill="#fff" stroke="#c35670" stroke-width="2.5"/>
+ <text x="${p.x}" y="${p.y-13}" fill="#943e55" font-weight="600">${p.len}天</text>
+ <text x="${p.x}" y="171" fill="#796569">${p.date.slice(5).replace('-','/')}</text>`).join('')}</svg>`
 }
 function stats(){
  let s=a.sample,l=s.map(g=>g.len)
- return `<h1>最近 12 个月</h1><p>${iso(a.cutoff)} 至 ${iso(t)} · ${s.length} 个完整周期</p><section class="numbers">${['平均周期','平均经期记录','最短周期','最长周期'].map((x,i)=>`<div>${x}<h2>${s.length?[a.avg('len').toFixed(1),a.avg('count').toFixed(1),Math.min(...l),Math.max(...l)][i]+' 天':'—'}</h2></div>`).join('')}</section><h2>周期变化</h2><section>${s.map(g=>`<div class="trend">${iso(g.start)}<span><b style="width:${100*g.len/Math.max(...l)}%"></b></span>${g.len} 天</div>`).join('')||'记录两个相邻的经期开始日后，这里会显示周期长度。'}</section><p>两个开始日都在最近 12 个月内才计入。当前周期、手动排除的周期不参与统计。同月内两次开始日间隔短于参考周期的 80% 时，保留记录，按更接近原预计日的一次计算。经期天数仅统计实际标记日。</p>`
+ return `<h1>最近 12 个月</h1><p>${iso(a.cutoff)} 至 ${iso(t)} · ${s.length} 个完整周期</p><section class="numbers">${['平均周期','平均经期记录','最短周期','最长周期'].map((x,i)=>`<div>${x}<h2>${s.length?[a.avg('len').toFixed(1),a.avg('count').toFixed(1),Math.min(...l),Math.max(...l)][i]+' 天':'—'}</h2></div>`).join('')}</section><h2>周期变化</h2><section class="cycles">${cycleChart(s)}</section>`
 }
 function settings(){
  return `<h1>周期设置</h1><form id="prefs"><section><label>手动周期（天）<input type="number" min="3" max="365" required value="${db.length}" name="lengthDays"></label><label>预计经期（天）<input name="duration" type="number" min="1" max="60" required value="${db.duration}"></label><label>自动调整周期<input type="checkbox" name="auto" ${db.auto?'checked':''}></label><p>当前按 ${a.length} 天预测。自动模式取最近 12 个月完整周期的平均值，四舍五入到整天。没有样本时使用手动值。关闭自动调整可指定周期。</p><button class="primary">保存设置</button></section></form>
